@@ -1,0 +1,121 @@
+namespace blood_zigbuild
+
+/// Written next to the output for Windows links. MSVC's startup code defines this symbol, which LLVM
+/// references from any object that uses floating point; Zig's MinGW startup code does not.
+const FLTUSED_C: str = "int _fltused = 0x9875;\n"
+
+const MICROSOFT_LIBS: [str; 5] = ["-lsynchronization", "-llegacy_stdio_definitions", "-lmsvcrt", "-lucrt", "-lvcruntime"]
+const REFUSED_BY_ZIG: [str; 4] = ["-Wl,--no-dependent-libraries", "-Wl,--push-state", "-Wl,--pop-state", "-Wl,-z,nopack-relative-relocs"]
+
+/// What to do with one compiler call from `blood build`.
+@derive(Eq, Show)
+pub enum Step {
+    /// Clang does everything except the final link.
+    Clang,
+    /// Blood asks Clang for its link line (`-###`) and then runs `ld.lld` with it. Failing the
+    /// question makes Blood link through this program instead.
+    RefuseProbe,
+    Link { zig_target: str, args: Vec<str>, windows: bool },
+    NoTarget,
+    Unsupported { target: str },
+}
+
+/// The glibc and macOS versions are the oldest ones Blood supports.
+fn zig_target(triple: str) -> Option<str> {
+    if triple == "x86_64-pc-windows-msvc" { return .Some("x86_64-windows-gnu") }
+    if triple == "aarch64-unknown-linux-gnu" { return .Some("aarch64-linux-gnu.2.27") }
+    if triple.starts_with("arm64-apple-macosx") { return .Some("aarch64-macos.15.0") }
+    .None
+}
+
+/// Whether to leave `arg` out of the link: Zig refuses it, or picks its own value from the target.
+/// Anything else is passed on, so a flag Zig does not know is an error and never silently lost.
+fn dropped(arg: str, windows: bool) -> bool {
+    if arg.starts_with("--target=") || arg.starts_with("-fuse-ld=") { return true }
+    if windows {
+        return arg.starts_with("-Wl,/") || arg.starts_with("-fms-runtime-lib=")
+            || MICROSOFT_LIBS.any { lib => lib == arg }
+    }
+    arg.starts_with("-Wl,--icf=") || arg == "-F/System/Library/Frameworks" || arg == "-F/Library/Frameworks"
+        || REFUSED_BY_ZIG.any { flag => flag == arg }
+}
+
+pub fn plan(args: [str]) -> Step {
+    let triple = ""
+    for a in args {
+        if a == "-###" { return .RefuseProbe }
+        if a == "-c" || a == "-E" || a == "-S" || a == "--version" || a == "-dumpmachine" || a.starts_with("-print-") {
+            return .Clang
+        }
+        if a.starts_with("--target=") { triple = a[9..a.len()].clone() }
+    }
+    if triple == "" { return .NoTarget }
+    let .Some(zig) = zig_target(triple) else { return .Unsupported { target: triple } }
+    let windows = triple.ends_with("-windows-msvc")
+    let kept = [a.clone() for a in args if !dropped(a, windows)]
+    if windows { kept.push("-lapi-ms-win-core-synch-l1-2-0") }
+    .Link { zig_target: zig, args: kept, windows }
+}
+
+/// The path after `-o`.
+fn output_path(args: [str]) -> Option<str> {
+    for i in 1..args.len() {
+        if args[i - 1] == "-o" { return .Some(args[i].clone()) }
+    }
+    .None
+}
+
+/// Runs `program` with this process's streams and returns its exit status.
+fn run(program: str, args: Vec<str>) -> u8 needs { std.sys.Process, std.sys.Stdio } {
+    let cmd = std.sys.command(program)
+    cmd.args = args.clone()
+    cmd.stdout = .Inherit
+    cmd.stderr = .Inherit
+    try {
+        match std.sys.Process.run_status(cmd)?.status {
+            .Code { code } => code
+            _ => 1
+        }
+    } catch {
+        std.sys.IoError { kind, .. } => {
+            std.sys.Stdio.eprintln("blood-zigbuild: cannot run $program: $kind")
+            1
+        }
+    }
+}
+
+fn link(target: str, args: Vec<str>, windows: bool) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let zig_args: Vec<str> = ["cc", "-target", target.clone()]
+    for a in args { zig_args.push(a.clone()) }
+    if !windows { return run("zig", zig_args) }
+    let stub = "${output_path(args) ?? "a.exe"}.fltused.c"
+    try {
+        std.sys.write_text(stub, FLTUSED_C)?
+        zig_args.push(stub.clone())
+        let status = run("zig", zig_args)
+        std.sys.Fs.remove(stub)?
+        status
+    } catch {
+        std.sys.IoError { path, kind } => {
+            std.sys.Stdio.eprintln("blood-zigbuild: $path: $kind")
+            1
+        }
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let args = std.os.args()
+    match plan(args) {
+        .Clang => run(std.sys.Env.var("BLOOD_ZIGBUILD_CLANG") ?? "clang", args)
+        .RefuseProbe => 1
+        .Link { zig_target, args, windows } => link(zig_target, args, windows)
+        .NoTarget => {
+            std.sys.Stdio.eprintln("blood-zigbuild: this links only cross builds; unset BLOOD_CC to build for this computer")
+            2
+        }
+        .Unsupported { target } => {
+            std.sys.Stdio.eprintln("blood-zigbuild: cannot link for $target; use windows-x64, macos-arm64 or linux-arm64")
+            2
+        }
+    }
+}

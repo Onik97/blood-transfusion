@@ -1,0 +1,36 @@
+namespace blood_zigbuild
+
+test "clang keeps compiling" {
+    assert plan(["-c", "-O3", "--target=x86_64-pc-windows-msvc", "a.ll"]) == .Clang
+    assert plan(["--version"]) == .Clang
+}
+
+test "the link probe is refused, so Blood links through this program" {
+    assert plan(["-###", "--target=aarch64-unknown-linux-gnu"]) == .RefuseProbe
+}
+
+test "a Windows link swaps Microsoft's libraries for Zig's" {
+    let args = ["@a.rsp", "-o", "a.exe", "--target=x86_64-pc-windows-msvc", "-fuse-ld=lld", "-Wl,/OPT:REF", "-lkernel32", "-lsynchronization", "-lmsvcrt"]
+    assert plan(args) == .Link {
+        zig_target: "x86_64-windows-gnu",
+        args: ["@a.rsp", "-o", "a.exe", "-lkernel32", "-lapi-ms-win-core-synch-l1-2-0"],
+        windows: true,
+    }
+}
+
+test "a Mac link accepts any macOS version in the triple" {
+    assert plan(["a.o", "--target=arm64-apple-macosx15.0", "-Wl,-dead_strip"]) == .Link {
+        zig_target: "aarch64-macos.15.0", args: ["a.o", "-Wl,-dead_strip"], windows: false,
+    }
+}
+
+test "unknown flags reach Zig instead of disappearing" {
+    assert plan(["--target=aarch64-unknown-linux-gnu", "-Wl,--icf=safe", "-Wl,--new-flag"]) == .Link {
+        zig_target: "aarch64-linux-gnu.2.27", args: ["-Wl,--new-flag"], windows: false,
+    }
+}
+
+test "a missing or unsupported target is named" {
+    assert plan(["a.o"]) == .NoTarget
+    assert plan(["a.o", "--target=riscv64-unknown-linux-gnu"]) == .Unsupported { target: "riscv64-unknown-linux-gnu" }
+}
