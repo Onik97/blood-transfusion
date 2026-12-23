@@ -1,4 +1,4 @@
-namespace blood_zigbuild
+namespace blood_transfusion
 
 /// Written next to the output for Windows links. MSVC's startup code defines this symbol, which LLVM
 /// references from any object that uses floating point; Zig's MinGW startup code does not.
@@ -78,7 +78,7 @@ fn run(program: str, args: Vec<str>) -> u8 needs { std.sys.Process, std.sys.Stdi
         }
     } catch {
         std.sys.IoError { kind, .. } => {
-            std.sys.Stdio.eprintln("blood-zigbuild: cannot run $program: $kind")
+            std.sys.Stdio.eprintln("blood-transfusion: cannot run $program: $kind")
             1
         }
     }
@@ -97,7 +97,7 @@ fn link(target: str, args: Vec<str>, windows: bool) -> u8 needs { std.sys.Fs, st
         status
     } catch {
         std.sys.IoError { path, kind } => {
-            std.sys.Stdio.eprintln("blood-zigbuild: $path: $kind")
+            std.sys.Stdio.eprintln("blood-transfusion: $path: $kind")
             1
         }
     }
@@ -106,15 +106,15 @@ fn link(target: str, args: Vec<str>, windows: bool) -> u8 needs { std.sys.Fs, st
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
     let args = std.os.args()
     match plan(args) {
-        .Clang => run(std.sys.Env.var("BLOOD_ZIGBUILD_CLANG") ?? "clang", args)
+        .Clang => run(std.sys.Env.var("BLOOD_TRANSFUSION_CLANG") ?? "clang", args)
         .RefuseProbe => 1
         .Link { zig_target, args, windows } => link(zig_target, args, windows)
         .NoTarget => {
-            std.sys.Stdio.eprintln("blood-zigbuild: this links only cross builds; unset BLOOD_CC to build for this computer")
+            std.sys.Stdio.eprintln("blood-transfusion: this links only cross builds; unset BLOOD_CC to build for this computer")
             2
         }
         .Unsupported { target } => {
-            std.sys.Stdio.eprintln("blood-zigbuild: cannot link for $target; use windows-x64, macos-arm64 or linux-arm64")
+            std.sys.Stdio.eprintln("blood-transfusion: cannot link for $target; use windows-x64, macos-arm64 or linux-arm64")
             2
         }
     }

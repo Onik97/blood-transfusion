@@ -1,4 +1,4 @@
-namespace blood_zigbuild
+namespace blood_transfusion
 
 test "clang keeps compiling" {
     assert plan(["-c", "-O3", "--target=x86_64-pc-windows-msvc", "a.ll"]) == .Clang

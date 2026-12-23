@@ -1,9 +1,9 @@
-# blood-zigbuild
+# blood-transfusion
 
 Build [Blood](https://github.com/anomalyco/blood) programs for Windows and macOS from Linux, without Visual Studio or Xcode.
 
 ```sh
-export BLOOD_CC=blood-zigbuild
+export BLOOD_CC=blood-transfusion
 blood build --target windows-x64 -o hello.exe
 blood build --target macos-arm64 -o hello-mac
 blood build --target linux-arm64 -o hello-arm
@@ -19,12 +19,12 @@ Blood can already compile for these systems. The last step, linking, is what fai
 You need Linux x86-64, Blood, Clang 16 or newer, and Zig 0.17.1 as `zig` on your `PATH`.
 
 ```sh
-git clone https://github.com/Onik97/blood-zigbuild
-cd blood-zigbuild
-blood build -o ~/.local/bin/blood-zigbuild
+git clone https://github.com/Onik97/blood-transfusion
+cd blood-transfusion
+blood build -o ~/.local/bin/blood-transfusion
 ```
 
-Run that before you set `BLOOD_CC`, and check that `~/.local/bin` is on your `PATH`. If your Clang has a version in its name, set `BLOOD_ZIGBUILD_CLANG=clang-18`.
+Run that before you set `BLOOD_CC`, and check that `~/.local/bin` is on your `PATH`. If your Clang has a version in its name, set `BLOOD_TRANSFUSION_CLANG=clang-18`.
 
 `BLOOD_CC` applies to every build, so unset it to build for your own computer.
 

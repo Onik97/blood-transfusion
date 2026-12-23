@@ -41,13 +41,13 @@ jobs:
           blood check
           blood lint
           blood test
-      - name: Build blood-zigbuild
-        run: blood build -o "$RUNNER_TEMP/blood-zigbuild"
+      - name: Build blood-transfusion
+        run: blood build -o "$RUNNER_TEMP/blood-transfusion"
       - name: Build hello and bgrep for each target
         env:
-          BLOOD_ZIGBUILD_CLANG: clang-18
+          BLOOD_TRANSFUSION_CLANG: clang-18
         run: |
-          export BLOOD_CC="$RUNNER_TEMP/blood-zigbuild"
+          export BLOOD_CC="$RUNNER_TEMP/blood-transfusion"
           out="$PWD/out"
           mkdir -p "$out"
           cd "$RUNNER_TEMP"

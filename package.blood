@@ -1,5 +1,5 @@
 Package {
-    name: "blood_zigbuild"
+    name: "blood_transfusion"
     version: "0.1.0"
-    entry: "blood_zigbuild.main"
+    entry: "blood_transfusion.main"
 }
