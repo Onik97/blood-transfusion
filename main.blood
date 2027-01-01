@@ -40,7 +40,25 @@ fn dropped(arg: str, windows: bool) -> bool {
         || REFUSED_BY_ZIG.any { flag => flag == arg }
 }
 
+/// `args` without `-Xlinker -order_file -Xlinker PATH`, which Zig refuses. The file only sets the
+/// order of functions in a Mac program.
+fn without_order_file(args: [str]) -> Vec<str> {
+    for i in 3..args.len() {
+        if args[i - 3] == "-Xlinker" && args[i - 2] == "-order_file" && args[i - 1] == "-Xlinker" {
+            return [args[j].clone() for j in 0..args.len() if j + 3 < i || j > i]
+        }
+    }
+    [a.clone() for a in args]
+}
+
+/// Whether Blood is asking which config files Clang loads. Its answer must be Clang's own, or Blood
+/// turns off its compiler caches. Any other argument, such as an input file, makes the call a link.
+fn config_probe(args: [str]) -> bool {
+    args.any { a => a == "-v" } && args.all { a => a == "-v" || a == "-###" || a.starts_with("--target=") }
+}
+
 pub fn plan(args: [str]) -> Step {
+    if config_probe(args) { return .Clang }
     let triple = ""
     for a in args {
         if a == "-###" { return .RefuseProbe }
@@ -52,7 +70,7 @@ pub fn plan(args: [str]) -> Step {
     if triple == "" { return .NoTarget }
     let .Some(zig) = zig_target(triple) else { return .Unsupported { target: triple } }
     let windows = triple.ends_with("-windows-msvc")
-    let kept = [a.clone() for a in args if !dropped(a, windows)]
+    let kept = [a.clone() for a in without_order_file(args) if !dropped(a, windows)]
     if windows { kept.push("-lapi-ms-win-core-synch-l1-2-0") }
     .Link { zig_target: zig, args: kept, windows }
 }
