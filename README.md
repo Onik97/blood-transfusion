@@ -12,7 +12,7 @@ blood build --target linux-arm64 -o hello-arm
 Blood can already compile for these systems. The last step, linking, is what fails, because it needs each system's own libraries. [Zig](https://ziglang.org) comes with what's needed, so this program sits between the two: Clang still compiles, and Zig does the final link. [cargo-zigbuild](https://github.com/rust-cross/cargo-zigbuild) does the same for Rust.
 
 > [!WARNING]
-> This is an experiment, tested only with Blood 0.0.19 and Zig 0.17.1. Blood is pre-alpha, so any release can break it.
+> This is an experiment, tested only with Blood 0.0.29 and Zig 0.17.1. Blood is pre-alpha, so any release can break it.
 
 ## Install
 
@@ -27,6 +27,8 @@ blood build -o ~/.local/bin/blood-transfusion
 Run that before you set `BLOOD_CC`, and check that `~/.local/bin` is on your `PATH`. If your Clang has a version in its name, set `BLOOD_TRANSFUSION_CLANG=clang-18`.
 
 `BLOOD_CC` applies to every build, so unset it to build for your own computer.
+
+Blood reuses compiled code between builds and does not notice a new Clang behind this program. After you upgrade Clang or change `BLOOD_TRANSFUSION_CLANG`, delete `~/.cache/blood/toolchain/derived`.
 
 ## What works
 
@@ -49,7 +51,7 @@ CI builds two programs on Linux, then runs them on a real machine for each targe
 
 Blood runs the program named in `BLOOD_CC` as its C compiler. [`main.blood`](main.blood) looks at each call:
 
-1. Compiling goes to Clang unchanged.
+1. Compiling goes to Clang unchanged, and so do questions about Clang itself, such as its version and config files. Blood turns off its compiler caches if it gets no answer.
 2. Blood's question about how Clang would link (`-###`) is refused, so Blood asks this program to link.
 3. Linking goes to `zig cc` with the matching Zig target. Flags Zig refuses and Microsoft's library names are left out. A flag it doesn't know is passed on, so Zig reports it.
 

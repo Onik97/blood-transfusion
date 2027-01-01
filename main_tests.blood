@@ -5,8 +5,26 @@ test "clang keeps compiling" {
     assert plan(["--version"]) == .Clang
 }
 
+test "the config probe goes to Clang, so Blood keeps its compiler caches" {
+    assert plan(["-v", "--target=x86_64-pc-windows-msvc", "-###"]) == .Clang
+    assert plan(["-v", "--target=x86_64-pc-windows-msvc"]) == .Clang
+    assert plan(["-v", "-###"]) == .Clang
+    assert plan(["-v"]) == .Clang
+}
+
 test "the link probe is refused, so Blood links through this program" {
     assert plan(["-###", "--target=aarch64-unknown-linux-gnu"]) == .RefuseProbe
+    assert plan(["-###", "-v", "--target=aarch64-unknown-linux-gnu", "-fuse-ld=lld", "-o", "a", "probe.o"]) == .RefuseProbe
+    assert plan(["-###", "-v", "--target=x86_64-pc-windows-msvc", "-fuse-ld=lld", "-fms-runtime-lib=dll", "NUL"]) == .RefuseProbe
+}
+
+test "a verbose link is still a link" {
+    assert plan(["-v", "a.o", "--target=aarch64-unknown-linux-gnu"]) == .Link {
+        zig_target: "aarch64-linux-gnu.2.27", args: ["-v", "a.o"], windows: false,
+    }
+    assert plan(["-v", "@a.rsp", "--target=x86_64-pc-windows-msvc"]) == .Link {
+        zig_target: "x86_64-windows-gnu", args: ["-v", "@a.rsp", "-lapi-ms-win-core-synch-l1-2-0"], windows: true,
+    }
 }
 
 test "a Windows link swaps Microsoft's libraries for Zig's" {
@@ -21,6 +39,13 @@ test "a Windows link swaps Microsoft's libraries for Zig's" {
 test "a Mac link accepts any macOS version in the triple" {
     assert plan(["a.o", "--target=arm64-apple-macosx15.0", "-Wl,-dead_strip"]) == .Link {
         zig_target: "aarch64-macos.15.0", args: ["a.o", "-Wl,-dead_strip"], windows: false,
+    }
+}
+
+test "a Mac link leaves out the symbol order file, which Zig refuses" {
+    let args = ["a.o", "--target=arm64-apple-macosx15.0", "-Wl,-x", "-Xlinker", "-order_file", "-Xlinker", "a.order", "-Xlinker", "-new_flag"]
+    assert plan(args) == .Link {
+        zig_target: "aarch64-macos.15.0", args: ["a.o", "-Wl,-x", "-Xlinker", "-new_flag"], windows: false,
     }
 }
 
